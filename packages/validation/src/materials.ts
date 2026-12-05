@@ -1,66 +1,65 @@
 import { z } from 'zod'
-import { objectIdSchema, paginationQuerySchema } from './common'
+import { uuidSchema, paginatedSchema, paginationQuerySchema } from './common'
 import { materialTypeSchema } from './enums'
 
-/** Owner: Team 04 — Class Materials. */
-
-export const listMaterialsQuerySchema = paginationQuerySchema.extend({
-  subjectId: objectIdSchema.optional(),
+/** Query params for GET /api/materials */
+export const materialListQuerySchema = paginationQuerySchema.extend({
+  subjectId: uuidSchema.optional(),
   type: materialTypeSchema.optional(),
-  sessionId: objectIdSchema.optional(),
+  sessionId: uuidSchema.optional(),
+  search: z.string().optional(),
 })
-export type ListMaterialsQuery = z.infer<typeof listMaterialsQuerySchema>
+export type MaterialListQuery = z.infer<typeof materialListQuerySchema>
 
-export const searchMaterialsQuerySchema = z.object({
-  q: z.string().trim().min(1, 'Search query cannot be empty'),
-  subjectId: objectIdSchema.optional(),
+/** Query params for GET /api/materials/search */
+export const materialSearchQuerySchema = paginationQuerySchema.extend({
+  q: z.string().default(''),
 })
-export type SearchMaterialsQuery = z.infer<typeof searchMaterialsQuerySchema>
+export type MaterialSearchQuery = z.infer<typeof materialSearchQuerySchema>
 
-export const materialIdParamsSchema = z.object({
-  id: objectIdSchema,
+export const materialFileSchema = z.object({
+  key: z.string(),
+  url: z.string(),
+  bytes: z.number(),
+  format: z.string(),
 })
-export type MaterialIdParams = z.infer<typeof materialIdParamsSchema>
+export type MaterialFile = z.infer<typeof materialFileSchema>
 
-export const uploadSignatureSchema = z.object({
-  filename: z.string().trim().min(1, 'Filename is required'),
-  folder: z.string().trim().default('materials'),
+export const materialSchema = z.object({
+  id: uuidSchema,
+  subjectId: uuidSchema,
+  sessionId: uuidSchema.nullable(),
+  title: z.string(),
+  description: z.string().nullable(),
+  type: materialTypeSchema,
+  file: materialFileSchema.nullable(),
+  externalUrl: z.string().nullable(),
+  uploadedBy: uuidSchema,
+  createdAt: z.string(),
+  updatedAt: z.string().optional(),
 })
-export type UploadSignatureInput = z.infer<typeof uploadSignatureSchema>
+export type Material = z.infer<typeof materialSchema>
+
+export const materialListResponseSchema = paginatedSchema(materialSchema)
+export type MaterialListResponse = z.infer<typeof materialListResponseSchema>
 
 export const createMaterialSchema = z.object({
-  subjectId: objectIdSchema,
-  sessionId: objectIdSchema.nullable().optional(),
-  title: z.string().trim().min(1, 'Title is required').max(200),
-  description: z.string().trim().nullable().optional(),
-  type: materialTypeSchema,
-  cloudinary: z
-    .object({
-      publicId: z.string().min(1),
-      url: z.string().url(),
-      bytes: z.number().positive(),
-      format: z.string().min(1),
-    })
-    .nullable()
-    .optional(),
-  externalUrl: z.string().url().nullable().optional(),
+  subjectId: uuidSchema,
+  sessionId: uuidSchema.optional().nullable(),
+  title: z.string().min(1, 'Title is required').max(200),
+  description: z.string().optional().nullable(),
+  type: materialTypeSchema.default('OTHER'),
+  file: materialFileSchema.optional().nullable(),
+  externalUrl: z.string().url('Must be a valid URL').optional().nullable(),
 })
 export type CreateMaterialInput = z.infer<typeof createMaterialSchema>
 
-export const updateMaterialSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
-  description: z.string().trim().nullable().optional(),
-  type: materialTypeSchema.optional(),
-  sessionId: objectIdSchema.nullable().optional(),
-  externalUrl: z.string().url().nullable().optional(),
-  cloudinary: z
-    .object({
-      publicId: z.string().min(1),
-      url: z.string().url(),
-      bytes: z.number().positive(),
-      format: z.string().min(1),
-    })
-    .nullable()
-    .optional(),
-})
+export const updateMaterialSchema = createMaterialSchema.partial()
 export type UpdateMaterialInput = z.infer<typeof updateMaterialSchema>
+
+export const uploadSignatureSchema = z.object({
+  filename: z.string().min(1),
+  contentType: z.string().optional(),
+  subjectId: uuidSchema.optional(),
+})
+export type UploadSignatureInput = z.infer<typeof uploadSignatureSchema>

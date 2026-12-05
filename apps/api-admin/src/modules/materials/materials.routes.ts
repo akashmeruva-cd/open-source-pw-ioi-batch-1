@@ -1,28 +1,26 @@
 import { Router } from 'express'
+import { requireAuth, requireRole } from '@repo/auth/middleware'
 import { asyncHandler } from '@repo/http/async-handler'
 import { validate } from '@repo/http/validate'
+import { ADMIN_PORTAL_ROLES } from '@repo/validation/enums'
 import {
   createMaterialSchema,
-  materialIdParamsSchema,
+  materialListQuerySchema,
   updateMaterialSchema,
   uploadSignatureSchema,
 } from '@repo/validation/materials'
 import * as controller from './materials.controller'
 
-/** Owner: Team 04 — Class Materials. */
-
 export const materialsRouter: Router = Router()
 
+materialsRouter.use(requireAuth, requireRole(...ADMIN_PORTAL_ROLES))
+
+materialsRouter.get('/', validate(materialListQuerySchema, 'query'), asyncHandler(controller.list))
 materialsRouter.post(
   '/upload-signature',
-  validate(uploadSignatureSchema, 'body'),
+  validate(uploadSignatureSchema),
   asyncHandler(controller.uploadSignature),
 )
-materialsRouter.post('/', validate(createMaterialSchema, 'body'), asyncHandler(controller.create))
-materialsRouter.patch(
-  '/:id',
-  validate(materialIdParamsSchema, 'params'),
-  validate(updateMaterialSchema, 'body'),
-  asyncHandler(controller.update),
-)
-materialsRouter.delete('/:id', validate(materialIdParamsSchema, 'params'), asyncHandler(controller.remove))
+materialsRouter.post('/', validate(createMaterialSchema), asyncHandler(controller.create))
+materialsRouter.patch('/:id', validate(updateMaterialSchema), asyncHandler(controller.update))
+materialsRouter.delete('/:id', asyncHandler(controller.deleteMaterial))

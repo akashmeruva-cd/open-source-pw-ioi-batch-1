@@ -2,36 +2,35 @@ import type { Request, Response } from 'express'
 import { currentUser } from '@repo/auth/middleware'
 import type {
   CreateMaterialInput,
-  MaterialIdParams,
+  MaterialListQuery,
   UpdateMaterialInput,
   UploadSignatureInput,
 } from '@repo/validation/materials'
 import * as service from './materials.service'
 
-/** Owner: Team 04 — Class Materials. */
-
 export async function uploadSignature(req: Request, res: Response) {
-  const { filename, folder } = req.body as UploadSignatureInput
-  const result = await service.createUploadSignature(filename, folder)
-  res.json(result)
+  const input = req.body as UploadSignatureInput
+  res.json(await service.createUploadTicket(input))
 }
 
 export async function create(req: Request, res: Response) {
   const { sub } = currentUser(req)
   const input = req.body as CreateMaterialInput
-  const material = await service.createMaterial(input, sub)
-  res.status(201).json({ material })
+  res.status(201).json(await service.createMaterial(sub, input))
 }
 
 export async function update(req: Request, res: Response) {
-  const { id } = req.params as unknown as MaterialIdParams
+  const { id } = req.params as { id: string }
   const input = req.body as UpdateMaterialInput
-  const material = await service.updateMaterial(id, input)
-  res.json({ material })
+  res.json(await service.updateMaterial(id, input))
 }
 
-export async function remove(req: Request, res: Response) {
-  const { id } = req.params as unknown as MaterialIdParams
-  await service.deleteMaterial(id)
-  res.status(204).end()
+export async function deleteMaterial(req: Request, res: Response) {
+  const { id } = req.params as { id: string }
+  res.json(await service.deleteMaterial(id))
+}
+
+export async function list(req: Request, res: Response) {
+  const query = req.query as unknown as MaterialListQuery
+  res.json(await service.listMaterials(query))
 }

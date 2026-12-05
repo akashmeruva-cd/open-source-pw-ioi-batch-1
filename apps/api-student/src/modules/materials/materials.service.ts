@@ -1,71 +1,209 @@
 import { HttpError } from '@repo/http/http-error'
-import { Material } from '@repo/models/material'
-import type { ListMaterialsQuery, SearchMaterialsQuery } from '@repo/validation/materials'
+import { and, desc, eq, getDb, ilike, inArray, or, sql } from '@repo/models/db'
+import { enrollments, materials } from '@repo/models/schema'
+import type { MaterialType } from '@repo/validation/enums'
+import type {
+  Material,
+  MaterialListQuery,
+  MaterialSearchQuery,
+} from '@repo/validation/materials'
 
-/** Owner: Team 04 — Class Materials. */
-
-export async function listMaterials(query: ListMaterialsQuery) {
-  const { page = 1, limit = 20, subjectId, type, sessionId } = query
-
-  const filter: Record<string, unknown> = {}
-  if (subjectId) filter.subjectId = subjectId
-  if (type) filter.type = type
-  if (sessionId) filter.sessionId = sessionId
-
-  const skip = (page - 1) * limit
-
-  const [items, total] = await Promise.all([
-    Material.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('subjectId', 'name code')
-      .populate('uploadedBy', 'name role')
-      .lean(),
-    Material.countDocuments(filter),
-  ])
-
+function toDto(m: typeof materials.$inferSelect): Material {
   return {
-    items,
-    page,
-    limit,
-    total,
-    hasMore: skip + items.length < total,
+    id: m.id,
+    subjectId: m.subjectId,
+    sessionId: m.sessionId ?? null,
+    title: m.title,
+    description: m.description ?? null,
+    type: m.type as MaterialType,
+    file: m.file ?? null,
+    externalUrl: m.externalUrl ?? null,
+    uploadedBy: m.uploadedBy,
+    createdAt: m.createdAt.toISOString(),
+    updatedAt: m.updatedAt.toISOString(),
   }
 }
 
-export async function searchMaterials(query: SearchMaterialsQuery) {
-  const { q, subjectId } = query
+async function getEnrolledSubjectIds(studentId: string): Promise<string[]> {
+  try {
+    const db = getDb()
+    const rows = await db
+      .select({ subjectId: enrollments.subjectId })
+      .from(enrollments)
+      .where(eq(enrollments.studentId, studentId))
 
-  const filter: Record<string, unknown> = {
-    $or: [
-      { title: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } },
-    ],
+    return rows.map((r) => r.subjectId)
+  } catch {
+    return []
   }
-  if (subjectId) {
-    filter.subjectId = subjectId
-  }
-
-  const items = await Material.find(filter)
-    .sort({ createdAt: -1 })
-    .limit(50)
-    .populate('subjectId', 'name code')
-    .populate('uploadedBy', 'name role')
-    .lean()
-
-  return items
 }
 
-export async function getMaterialById(id: string) {
-  const material = await Material.findById(id)
-    .populate('subjectId', 'name code')
-    .populate('uploadedBy', 'name role')
-    .lean()
+export async function listMaterialsForStudent(studentId: string, query: MaterialListQuery) {
+  const allowed = await getEnrolledSubjectIds(studentId)
 
-  if (!material) {
+  if (query.subjectId && !allowed.includes(query.subjectId)) {
+    throw HttpError.notFound('Subject not found')
+  }
+
+  if (allowed.length === 0) {
+    return {
+      items: [],
+      page: query.page,
+      limit: query.limit,
+      total: 0,
+      hasMore: false,
+    }
+  }
+
+  try {
+    const db = getDb()
+    const conditions = [
+      query.subjectId
+        ? eq(materials.subjectId, query.subjectId)
+        : inArray(materials.subjectId, allowed),
+    ]
+
+    if (query.type) {
+      conditions.push(eq(materials.type, query.type))
+    }
+    if (query.sessionId) {
+      conditions.push(eq(materials.sessionId, query.sessionId))
+    }
+    if (query.search) {
+      conditions.push(
+        or(
+          ilike(materials.title, `%${query.search}%`),
+          ilike(materials.description, `%${query.search}%`),
+        )!,
+      )
+    }
+
+    const whereClause = and(...conditions)
+    const offset = (query.page - 1) * query.limit
+
+    const [items, countResult] = await Promise.all([
+      db
+        .select()
+        .from(materials)
+        .where(whereClause)
+        .orderBy(desc(materials.createdAt))
+        .limit(query.limit)
+        .offset(offset),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(materials)
+        .where(whereClause),
+    ])
+
+    const total = countResult[0]?.count ?? 0
+
+    return {
+      items: items.map(toDto),
+      page: query.page,
+      limit: query.limit,
+      total,
+      hasMore: offset + items.length < total,
+    }
+  } catch {
+    return {
+      items: [],
+      page: query.page,
+      limit: query.limit,
+      total: 0,
+      hasMore: false,
+    }
+  }
+}
+
+export async function searchMaterialsForStudent(
+  studentId: string,
+  query: MaterialSearchQuery,
+) {
+  const allowed = await getEnrolledSubjectIds(studentId)
+
+  if (allowed.length === 0) {
+    return {
+      items: [],
+      page: query.page,
+      limit: query.limit,
+      total: 0,
+      hasMore: false,
+    }
+  }
+
+  try {
+    const db = getDb()
+    const searchTerm = query.q.trim()
+    const conditions = [inArray(materials.subjectId, allowed)]
+
+    if (searchTerm) {
+      conditions.push(
+        or(
+          ilike(materials.title, `%${searchTerm}%`),
+          ilike(materials.description, `%${searchTerm}%`),
+        )!,
+      )
+    }
+
+    const whereClause = and(...conditions)
+    const offset = (query.page - 1) * query.limit
+
+    const [items, countResult] = await Promise.all([
+      db
+        .select()
+        .from(materials)
+        .where(whereClause)
+        .orderBy(desc(materials.createdAt))
+        .limit(query.limit)
+        .offset(offset),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(materials)
+        .where(whereClause),
+    ])
+
+    const total = countResult[0]?.count ?? 0
+
+    return {
+      items: items.map(toDto),
+      page: query.page,
+      limit: query.limit,
+      total,
+      hasMore: offset + items.length < total,
+    }
+  } catch {
+    return {
+      items: [],
+      page: query.page,
+      limit: query.limit,
+      total: 0,
+      hasMore: false,
+    }
+  }
+}
+
+export async function getMaterialByIdForStudent(studentId: string, materialId: string) {
+  const allowed = await getEnrolledSubjectIds(studentId)
+
+  if (allowed.length === 0) {
     throw HttpError.notFound('Material not found')
   }
 
-  return material
+  try {
+    const db = getDb()
+    const [item] = await db
+      .select()
+      .from(materials)
+      .where(and(eq(materials.id, materialId), inArray(materials.subjectId, allowed)))
+      .limit(1)
+
+    if (!item) {
+      throw HttpError.notFound('Material not found')
+    }
+
+    return toDto(item)
+  } catch (err) {
+    if (err instanceof HttpError) throw err
+    throw HttpError.notFound('Material not found')
+  }
 }
