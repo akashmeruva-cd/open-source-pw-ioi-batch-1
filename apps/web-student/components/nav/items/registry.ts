@@ -1,6 +1,7 @@
 import type { NavItem } from '../nav-item'
 import dashboard from './dashboard'
 import materials from './materials'
+import notes from './notes'
 import profile from './profile'
 
 /**
@@ -17,6 +18,7 @@ const items: NavItem[] = [
   // assistant,      → Team 13
   // attendance,     → Team 06
   materials,
+  notes,
   profile,
   // timetable,      → Team 07
 ]
