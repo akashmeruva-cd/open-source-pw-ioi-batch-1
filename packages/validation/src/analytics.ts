@@ -73,3 +73,37 @@ export const subjectAnalyticsResponseSchema = z.object({
   sessionsHeld: z.number().int().min(0),
 })
 export type SubjectAnalyticsResponse = z.infer<typeof subjectAnalyticsResponseSchema>
+
+// ─── At-risk students & exports (from #161) ─────────────────────────────────
+
+export const atRiskQuerySchema = z.object({
+  batchId: uuidSchema,
+  threshold: z.coerce.number().int().min(0).max(100).default(75),
+})
+export type AtRiskQuery = z.infer<typeof atRiskQuerySchema>
+
+export const exportQuerySchema = z.object({
+  batchId: uuidSchema.optional(),
+  subjectId: uuidSchema.optional(),
+})
+export type ExportQuery = z.infer<typeof exportQuerySchema>
+
+const atRiskSubjectSchema = z.object({
+  subjectId: uuidSchema,
+  subjectName: z.string(),
+  attendancePct: z.number().min(0).max(100),
+  missingSubmissions: z.number().int().nonnegative(),
+})
+
+export const atRiskResponseSchema = z.array(
+  z.object({
+    studentId: uuidSchema,
+    email: z.string().email(),
+    name: z.string(),
+    attendancePct: z.number().min(0).max(100),
+    missingSubmissions: z.number().int().nonnegative(),
+    trend: z.enum(['improving', 'stable', 'declining']),
+    subjects: z.array(atRiskSubjectSchema),
+  }),
+)
+export type AtRiskResponse = z.infer<typeof atRiskResponseSchema>
