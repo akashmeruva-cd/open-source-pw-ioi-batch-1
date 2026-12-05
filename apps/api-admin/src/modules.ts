@@ -2,6 +2,7 @@ import type { Router } from 'express'
 import analyticsModule from './modules/analytics/analytics.module'
 import authModule from './modules/auth/auth.module'
 import materialsModule from './modules/materials/materials.module'
+import usersModule from './modules/users/users.module'
 
 export interface ApiModule {
   basePath: string
@@ -29,5 +30,5 @@ export const modules: ApiModule[] = [
   // batchesModule,       → Team 10
   materialsModule,
   // sessionsModule,      → Team 07
-  // usersModule,         → Team 11
+  usersModule, // → Team 11
 ]
