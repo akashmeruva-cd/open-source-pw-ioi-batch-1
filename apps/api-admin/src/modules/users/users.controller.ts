@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express'
+import { currentUser } from '@repo/auth/middleware'
 import type {
+  ChangeRoleInput,
   CreateUserInput,
   ResetPasswordInput,
   UpdateUserInput,
@@ -23,4 +25,19 @@ export async function updateUser(req: Request, res: Response) {
 
 export async function resetPassword(req: Request, res: Response) {
   res.json(await service.resetPassword(req.params.id as string, req.body as ResetPasswordInput))
+}
+
+export async function changeRole(req: Request, res: Response) {
+  const { sub } = currentUser(req)
+  res.json(await service.changeRole(req.params.id as string, req.body as ChangeRoleInput, sub))
+}
+
+export async function deactivateUser(req: Request, res: Response) {
+  const { sub } = currentUser(req)
+  res.json(await service.setActive(req.params.id as string, false, sub))
+}
+
+export async function activateUser(req: Request, res: Response) {
+  const { sub } = currentUser(req)
+  res.json(await service.setActive(req.params.id as string, true, sub))
 }

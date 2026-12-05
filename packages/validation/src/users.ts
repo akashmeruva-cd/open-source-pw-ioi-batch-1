@@ -44,3 +44,8 @@ export const userIdParamsSchema = z.object({
   id: uuidSchema,
 })
 export type UserIdParams = z.infer<typeof userIdParamsSchema>
+
+export const changeRoleSchema = z.object({
+  role: roleSchema,
+})
+export type ChangeRoleInput = z.infer<typeof changeRoleSchema>

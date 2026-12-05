@@ -3,6 +3,7 @@ import { requireRole } from '@repo/auth/middleware'
 import { asyncHandler } from '@repo/http/async-handler'
 import { validate } from '@repo/http/validate'
 import {
+  changeRoleSchema,
   createUserSchema,
   resetPasswordSchema,
   updateUserSchema,
@@ -34,4 +35,20 @@ usersRouter.post(
   validate(userIdParamsSchema, 'params'),
   validate(resetPasswordSchema),
   asyncHandler(controller.resetPassword),
+)
+usersRouter.post(
+  '/:id/role',
+  validate(userIdParamsSchema, 'params'),
+  validate(changeRoleSchema),
+  asyncHandler(controller.changeRole),
+)
+usersRouter.post(
+  '/:id/deactivate',
+  validate(userIdParamsSchema, 'params'),
+  asyncHandler(controller.deactivateUser),
+)
+usersRouter.post(
+  '/:id/activate',
+  validate(userIdParamsSchema, 'params'),
+  asyncHandler(controller.activateUser),
 )

@@ -110,3 +110,51 @@ describe('PATCH /api/users/:id', () => {
       .expect(422)
   })
 })
+
+describe('role & status guards', () => {
+  it('400s an admin changing their own role', async () => {
+    const admin = await createTestProfile('ADMIN')
+    const res = await request(app)
+      .post(`/api/users/${admin.profile.id}/role`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ role: 'STUDENT' })
+      .expect(400)
+    expect(res.body.error.code).toBeDefined()
+  })
+
+  it('400s an admin deactivating themselves', async () => {
+    const admin = await createTestProfile('ADMIN')
+    await request(app)
+      .post(`/api/users/${admin.profile.id}/deactivate`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .expect(400)
+  })
+
+  it('422s an unknown role', async () => {
+    const admin = await createTestProfile('ADMIN')
+    const student = await createTestProfile('STUDENT')
+    await request(app)
+      .post(`/api/users/${student.profile.id}/role`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ role: 'SUPERUSER' })
+      .expect(422)
+  })
+
+  it('404s deactivating an unknown user', async () => {
+    const admin = await createTestProfile('ADMIN')
+    await request(app)
+      .post(`/api/users/${randomUUID()}/deactivate`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .expect(404)
+  })
+
+  it('403s FACULTY changing roles', async () => {
+    const faculty = await createTestProfile('FACULTY')
+    const student = await createTestProfile('STUDENT')
+    await request(app)
+      .post(`/api/users/${student.profile.id}/role`)
+      .set('Authorization', `Bearer ${faculty.token}`)
+      .send({ role: 'ADMIN' })
+      .expect(403)
+  })
+})

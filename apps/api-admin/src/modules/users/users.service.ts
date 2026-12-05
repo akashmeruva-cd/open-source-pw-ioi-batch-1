@@ -1,9 +1,10 @@
 import { HttpError } from '@repo/http/http-error'
 import { and, eq, getDb, getSupabaseAdmin, not, sql, desc } from '@repo/models/db'
-import { profiles } from '@repo/models/schema'
+import { auditLogs, authTokens, profiles } from '@repo/models/schema'
 import type { PublicUser } from '@repo/validation/auth'
 import type { Role } from '@repo/validation/enums'
 import type {
+  ChangeRoleInput,
   CreateUserInput,
   ResetPasswordInput,
   UpdateUserInput,
@@ -151,5 +152,65 @@ export async function resetPassword(id: string, input: ResetPasswordInput): Prom
     password: input.password,
   })
   if (error) throw new HttpError(500, 'INTERNAL_ERROR', error.message)
+  return toAdminUser(row)
+}
+
+// ─── Role & status management (from #159) ──────────────────────────────────
+
+/** Supabase ban length used for deactivated accounts (~100 years). */
+const DEACTIVATED_BAN = '876000h'
+
+async function audit(actorId: string, action: string, targetId: string, meta: Record<string, unknown>) {
+  await getDb().insert(auditLogs).values({ actorId, action, entity: 'profiles', entityId: targetId, meta })
+}
+
+function assertNotSelf(actorId: string, targetId: string, what: string) {
+  if (actorId === targetId) throw HttpError.badRequest(`You cannot ${what} your own account`)
+}
+
+export async function changeRole(targetId: string, input: ChangeRoleInput, actorId: string): Promise<AdminUser> {
+  assertNotSelf(actorId, targetId, 'change the role of')
+  const current = await getProfileOrThrow(targetId)
+
+  // The role in the JWT comes from app_metadata, so it must change there too.
+  const { error } = await getSupabaseAdmin().auth.admin.updateUserById(targetId, {
+    app_metadata: { role: input.role, batch_id: current.batchId },
+  })
+  if (error) throw new HttpError(500, 'INTERNAL_ERROR', error.message)
+
+  const [row] = await getDb()
+    .update(profiles)
+    .set({ role: input.role, updatedAt: new Date() })
+    .where(eq(profiles.id, targetId))
+    .returning()
+  if (!row) throw HttpError.notFound('User not found')
+
+  await audit(actorId, 'role_change', targetId, { from: current.role, to: input.role })
+  return toAdminUser(row)
+}
+
+export async function setActive(targetId: string, isActive: boolean, actorId: string): Promise<AdminUser> {
+  if (!isActive) assertNotSelf(actorId, targetId, 'deactivate')
+  await getProfileOrThrow(targetId)
+
+  // Banning blocks sign-in and token refresh; existing access tokens expire on their own.
+  const { error } = await getSupabaseAdmin().auth.admin.updateUserById(targetId, {
+    ban_duration: isActive ? 'none' : DEACTIVATED_BAN,
+  })
+  if (error) throw new HttpError(500, 'INTERNAL_ERROR', error.message)
+
+  const db = getDb()
+  const [row] = await db
+    .update(profiles)
+    .set({ isActive, updatedAt: new Date() })
+    .where(eq(profiles.id, targetId))
+    .returning()
+  if (!row) throw HttpError.notFound('User not found')
+
+  if (!isActive) {
+    await db.delete(authTokens).where(and(eq(authTokens.userId, targetId), eq(authTokens.type, 'REFRESH')))
+  }
+
+  await audit(actorId, isActive ? 'activate' : 'deactivate', targetId, {})
   return toAdminUser(row)
 }
