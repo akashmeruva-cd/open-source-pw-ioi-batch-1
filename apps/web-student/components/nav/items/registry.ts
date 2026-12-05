@@ -1,6 +1,7 @@
 import type { NavItem } from '../nav-item'
 import dashboard from './dashboard'
 import materials from './materials'
+import profile from './profile'
 
 /**
  * APPEND-ONLY REGISTRY — the sidebar equivalent of `api-student/src/modules.ts`.
@@ -16,6 +17,7 @@ const items: NavItem[] = [
   // assistant,      → Team 13
   // attendance,     → Team 06
   materials,
+  profile,
   // timetable,      → Team 07
 ]
 
