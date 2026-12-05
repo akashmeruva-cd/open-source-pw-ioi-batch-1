@@ -27,32 +27,34 @@ export function MaterialList({ subjectId }: { subjectId?: string }) {
     { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; items: Material[] }
   >({ status: 'loading' })
 
+  // Debounced so typing in the search box does not fire a request per keystroke.
   useEffect(() => {
     let cancelled = false
-    setState({ status: 'loading' })
-
     const typeFilter = selectedType === 'ALL' ? undefined : selectedType
-    fetchMaterials({
-      subjectId,
-      type: typeFilter,
-      search: searchQuery.trim() || undefined,
-    })
-      .then((res) => {
-        if (!cancelled) {
-          setState({ status: 'ready', items: res.items })
-        }
+
+    const timer = setTimeout(() => {
+      setState({ status: 'loading' })
+      fetchMaterials({
+        subjectId,
+        type: typeFilter,
+        search: searchQuery.trim() || undefined,
       })
-      .catch((err) => {
-        if (!cancelled) {
-          setState({
-            status: 'error',
-            message: err instanceof Error ? err.message : 'Failed to load materials',
-          })
-        }
-      })
+        .then((res) => {
+          if (!cancelled) setState({ status: 'ready', items: res.items })
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setState({
+              status: 'error',
+              message: err instanceof Error ? err.message : 'Failed to load materials',
+            })
+          }
+        })
+    }, 250)
 
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
   }, [subjectId, selectedType, searchQuery])
 
