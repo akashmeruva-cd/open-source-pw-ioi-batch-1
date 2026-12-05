@@ -10,9 +10,51 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Four independent jobs run in parallel, so a failure is reported by name
+# (typecheck vs lint vs test vs build) instead of hiding behind the first one.
 jobs:
-  verify:
-    name: Lint, typecheck, test, build
+  typecheck:
+    name: TypeLink (Typecheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Turbo runs typecheck across every workspace and caches per package.
+      # Packages with "^build" dependencies build first automatically.
+      - name: Run TypeLink / TypeScript checks
+        run: npx turbo run typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npx turbo run lint
+
+  test:
+    name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -24,16 +66,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install
+      - name: Install dependencies
         run: npm ci
-
-      # Turbo runs these across every workspace and caches per package, so a PR
-      # that only touches one app does not rebuild the other three.
-      - name: Lint
-        run: npx turbo run lint
-
-      - name: Typecheck
-        run: npx turbo run typecheck
 
       - name: Install Supabase CLI
         run: npm install --global supabase
@@ -48,13 +82,27 @@ jobs:
       - name: Test
         run: npx turbo run test
         env:
-          # mongodb-memory-server downloads a real mongod on first run.
-          MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/mongodb-binaries
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           SUPABASE_URL: http://127.0.0.1:54321
           SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy_anon_key
           SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy_service_role_key
           SUPABASE_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Build
         run: npx turbo run build
