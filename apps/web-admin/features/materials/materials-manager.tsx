@@ -85,8 +85,8 @@ export function MaterialsManager() {
       setExternalUrl('')
       setShowUploadForm(false)
       fetchMaterials()
-    } catch (err: any) {
-      setError(err?.message ?? 'Failed to create material.')
+    } catch (err) {
+      setError((err instanceof Error ? err.message : undefined) ?? 'Failed to create material.')
     } finally {
       setUploading(false)
     }
@@ -97,8 +97,8 @@ export function MaterialsManager() {
     try {
       await api.delete(`/api/materials/${id}`)
       fetchMaterials()
-    } catch (err: any) {
-      alert(err?.message ?? 'Failed to delete material.')
+    } catch (err) {
+      alert((err instanceof Error ? err.message : undefined) ?? 'Failed to delete material.')
     }
   }
 
