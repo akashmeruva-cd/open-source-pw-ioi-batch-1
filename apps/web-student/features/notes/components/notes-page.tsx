@@ -42,20 +42,22 @@ export default function NotesPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
 
-  async function loadNotes() {
-    setLoading(true)
-    setError(null)
-    try {
-      setNotes(await listNotes())
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setLoading(false)
-    }
-  }
-
+  // Initial load: only set state after the request settles (loading starts true).
   useEffect(() => {
-    void loadNotes()
+    let cancelled = false
+    listNotes()
+      .then((items) => {
+        if (!cancelled) setNotes(items)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(errorMessage(err))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const subjects = useMemo(
